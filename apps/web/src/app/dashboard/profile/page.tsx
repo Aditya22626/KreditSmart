@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-import { UserRound } from "lucide-react";
-import { ModulePreview } from "@/components/module-preview";
-export const metadata: Metadata = { title: "Financial profile" };
-export default function Page() { return <ModulePreview title="Financial profile" description="Your private financial profile will be available after sign-in and database integration. Do not enter financial data yet." icon={UserRound}/>; }
+import type { Metadata } from 'next';
+import { AccountProfile } from '@/components/auth/account-profile';
+export const metadata: Metadata = { title: 'Account & security' };
+export default function Page() { return <AccountProfile/>; } export const instant = false;

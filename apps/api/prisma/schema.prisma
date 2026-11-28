@@ -83,6 +83,7 @@ model User {
   updatedAt       DateTime          @updatedAt
   identities      AuthIdentity[]
   sessions        AuthSession[]
+  actionTokens    AuthActionToken[]
   profile         FinancialProfile?
   liabilities     Liability[]
   savedLoans      SavedLoan[]
@@ -332,4 +333,22 @@ model AuditEvent {
 
   @@index([actorId, createdAt])
   @@index([entityType, entityId, createdAt])
+}
+
+enum AuthActionPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model AuthActionToken {
+  id        String            @id @default(uuid()) @db.Uuid
+  userId    String            @db.Uuid
+  purpose   AuthActionPurpose
+  tokenHash String            @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime          @default(now())
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, expiresAt])
 }

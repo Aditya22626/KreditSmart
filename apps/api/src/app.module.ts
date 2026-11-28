@@ -5,12 +5,13 @@ import type { Request } from 'express';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
+import { AuthModule } from './auth/auth.module';
 import { SystemModule } from './system/system.module';
 import { apiEnv } from './config/api-env';
 import { isVersionedApi } from './common/http-context';
 
 @Module({
-  imports: [DatabaseModule, SystemModule, ThrottlerModule.forRootAsync({
+  imports: [DatabaseModule, SystemModule, AuthModule, ThrottlerModule.forRootAsync({
     useFactory: () => {
       const env = apiEnv();
       return {
