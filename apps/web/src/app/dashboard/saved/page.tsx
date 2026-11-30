@@ -1,3 +1,4 @@
+export const instant = false;
 import type { Metadata } from "next";
 import { Bookmark } from "lucide-react";
 import { ModulePreview } from "@/components/module-preview";

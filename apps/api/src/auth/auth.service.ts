@@ -37,7 +37,7 @@ export class AuthService {
   }
   async requestAction(email: string, purpose: AuthActionPurpose) {
     const user = await this.db.user.findUnique({ where: { email: normalized(email) } });
-    if (user?.status === 'ACTIVE' && user.passwordHash && (purpose === 'VERIFY_EMAIL' ? !user.emailVerifiedAt : !!user.emailVerifiedAt)) {
+    if (user?.status === 'ACTIVE' && (purpose === 'VERIFY_EMAIL' ? !!user.passwordHash && !user.emailVerifiedAt : !!user.emailVerifiedAt)) {
       await this.issueAction(user.id, user.email, purpose);
     }
     return { accepted: true };
@@ -80,24 +80,84 @@ export class AuthService {
     });
   }
   async googleLogin(identity: { subject: string; email: string; name: string }) {
-    const userId = await this.db.$transaction(async tx => {
-      const existing = await tx.authIdentity.findUnique({ where: { provider_providerSubject: { provider: 'google', providerSubject: identity.subject } }, include: { user: true } });
-      if (existing) {
-        if (existing.user.status !== 'ACTIVE' || !existing.user.emailVerifiedAt || existing.user.email !== normalized(identity.email)) throw new UnauthorizedException();
-        return existing.userId;
-      }
-      // Never silently link a Google identity to an existing password account.
+    return this.db.$transaction(async tx => {
       const email = normalized(identity.email);
-      if (await tx.user.findUnique({ where: { email } })) throw new ConflictException();
-      const user = await tx.user.create({ data: { email, displayName: identity.name.slice(0, 120), emailVerifiedAt: new Date(), identities: { create: { provider: 'google', providerSubject: identity.subject } } } });
-      return user.id;
+      const existing = await tx.authIdentity.findUnique({ where: { provider_providerSubject: { provider: 'google', providerSubject: identity.subject } }, include: { user: true } });
+      let userId: string;
+      if (existing) {
+        const locked = await tx.user.updateMany({ where: { id: existing.userId, status: 'ACTIVE', email, emailVerifiedAt: { not: null } }, data: { updatedAt: new Date() } });
+        if (!locked.count || !(await tx.authIdentity.findUnique({ where: { id: existing.id } }))) throw new UnauthorizedException();
+        userId = existing.userId;
+      } else {
+        // Explicit linking is required even for a verified matching email.
+        if (await tx.user.findUnique({ where: { email } })) throw new ConflictException();
+        const user = await tx.user.create({ data: { email, displayName: identity.name.slice(0, 120), emailVerifiedAt: new Date(), identities: { create: { provider: 'google', providerSubject: identity.subject } } } });
+        userId = user.id;
+      }
+      const refresh = opaqueToken();
+      const row = await tx.authSession.create({ data: { userId, tokenHash: tokenHash(refresh), expiresAt: new Date(Date.now() + SESSION_MS) } });
+      return this.tokens(userId, row.id, refresh, row.expiresAt);
     }).catch(e => { if (uniqueError(e)) throw new ConflictException(); throw e; });
-    return this.newSession(userId);
   }
-  private async newSession(userId: string) {
-    const refresh = opaqueToken();
-    const row = await this.db.authSession.create({ data: { userId, tokenHash: tokenHash(refresh), expiresAt: new Date(Date.now() + SESSION_MS) } });
-    return this.tokens(userId, row.id, refresh, row.expiresAt);
+  async methods(p: Principal) {
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: p.userId }, select: { passwordHash: true, identities: { where: { provider: 'google' }, select: { id: true } } } });
+    return { password: !!user.passwordHash, google: user.identities.length > 0, googleEnabled: !!authEnv().googleId };
+  }
+  private async confirmedPassword(p: Principal, password: string) {
+    const user = await this.db.user.findUnique({ where: { id: p.userId } });
+    if (!user?.passwordHash || user.status !== 'ACTIVE' || !user.emailVerifiedAt || !(await passwordMatches(user.passwordHash, password))) throw new BadRequestException('Password confirmation failed');
+    return user.passwordHash;
+  }
+  async beginGoogleLink(p: Principal, password: string, state: string) {
+    const hash = await this.confirmedPassword(p, password);
+    if ((await this.methods(p)).google) throw new ConflictException();
+    // Separate audience from access JWTs. The intent is bound to the session, state and current password version.
+    return this.jwt.signAsync({ sub: p.userId, sid: p.sessionId, state, version: tokenHash(hash) }, { secret: authEnv().secret, algorithm: 'HS256', issuer, audience: 'kreditsmart-google-link', expiresIn: 300 });
+  }
+  async finishGoogleLink(p: Principal, intent: string, state: string, identity: { subject: string; email: string }) {
+    let claims: { sub: string; sid: string; state: string; version: string };
+    try { claims = await this.jwt.verifyAsync(intent, { secret: authEnv().secret, algorithms: ['HS256'], issuer, audience: 'kreditsmart-google-link' }); }
+    catch { throw new UnauthorizedException(); }
+    if (claims.sub !== p.userId || claims.sid !== p.sessionId || claims.state !== state) throw new UnauthorizedException();
+    await this.db.$transaction(async tx => {
+      const user = await tx.user.findUnique({ where: { id: p.userId } });
+      if (!user?.passwordHash || tokenHash(user.passwordHash) !== claims.version || user.email !== normalized(identity.email)) throw new UnauthorizedException();
+      const now = new Date();
+      const locked = await tx.user.updateMany({ where: { id: p.userId, passwordHash: user.passwordHash, email: normalized(identity.email), emailVerifiedAt: { not: null }, status: 'ACTIVE' }, data: { updatedAt: now } });
+      if (!locked.count) throw new UnauthorizedException();
+      const session = await tx.authSession.findFirst({ where: { id: p.sessionId, userId: p.userId, revokedAt: null, expiresAt: { gt: now } } });
+      if (!session) throw new UnauthorizedException();
+      if (await tx.authIdentity.findFirst({ where: { OR: [{ userId: p.userId, provider: 'google' }, { provider: 'google', providerSubject: identity.subject }] } })) throw new ConflictException();
+      await tx.authIdentity.create({ data: { userId: p.userId, provider: 'google', providerSubject: identity.subject } });
+    }).catch(e => { if (uniqueError(e)) throw new ConflictException(); throw e; });
+    return { completed: true };
+  }
+  async changePassword(p: Principal, current: string, replacement: string) {
+    const old = await this.confirmedPassword(p, current);
+    if (current === replacement) throw new BadRequestException();
+    const hash = await passwordHash(replacement);
+    return this.credentialMutation(p, old, 'password', hash);
+  }
+  async unlinkGoogle(p: Principal, password: string) {
+    const old = await this.confirmedPassword(p, password);
+    return this.credentialMutation(p, old, 'unlink');
+  }
+  private async credentialMutation(p: Principal, old: string, kind: 'password' | 'unlink', replacement?: string) {
+    const now = new Date();
+    await this.db.$transaction(async tx => {
+      const locked = await tx.user.updateMany({ where: { id: p.userId, passwordHash: old, status: 'ACTIVE', emailVerifiedAt: { not: null } }, data: { updatedAt: now } });
+      if (!locked.count) throw new UnauthorizedException();
+      if (!(await tx.authSession.findFirst({ where: { id: p.sessionId, userId: p.userId, revokedAt: null, expiresAt: { gt: now } } }))) throw new UnauthorizedException();
+      if (kind === 'password') {
+        await tx.user.update({ where: { id: p.userId }, data: { passwordHash: replacement! } });
+        await tx.authActionToken.updateMany({ where: { userId: p.userId, usedAt: null }, data: { usedAt: now } });
+      } else {
+        const removed = await tx.authIdentity.deleteMany({ where: { userId: p.userId, provider: 'google' } });
+        if (!removed.count) throw new BadRequestException();
+      }
+      await tx.authSession.updateMany({ where: { userId: p.userId, revokedAt: null }, data: { revokedAt: now } });
+    });
+    return { completed: true };
   }
   private async tokens(userId: string, sessionId: string, refresh: string, expiresAt: Date) {
     const access = await this.jwt.signAsync({ sub: userId, sid: sessionId }, { secret: authEnv().secret, algorithm: 'HS256', issuer, audience, expiresIn: ACCESS_MS / 1000 });

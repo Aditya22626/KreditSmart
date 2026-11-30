@@ -3,12 +3,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { useAuth } from './auth-provider';
 import { API, api, errorMessage } from '@/lib/auth-api';
 
 type Mode = 'login' | 'register' | 'forgot' | 'verify' | 'reset';
 const field = 'mt-1 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring';
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
+  const { check, signedOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -18,7 +20,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     const id = window.setTimeout(() => {
     if (mode === 'login' || mode === 'register') {
       void api<{googleEnabled:boolean}>('/auth/options').then(data => setGoogle(data.googleEnabled)).catch(() => {});
-      if (mode === 'login' && new URLSearchParams(window.location.search).get('google') === 'failed') setError('Google sign-in failed. Try your existing sign-in method or a different Google account.');
+      if (mode === 'login') { const result = new URLSearchParams(window.location.search).get('google'); if (result === 'conflict') setError('Sign in with your existing password, then connect Google in Profile & security.'); else if (result === 'failed') setError('Google sign-in failed. Please try again.'); }
     }
     if (mode === 'verify' || mode === 'reset') {
       setToken(new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '');
@@ -33,11 +35,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setBusy(true); setError(''); setMessage('');
     const email = String(form.get('email') ?? '').trim(); const password = String(form.get('password') ?? '');
     try {
-      if (mode === 'login') { await api('/auth/login', 'POST', { email, password }); router.replace('/dashboard'); }
+      if (mode === 'login') { await api('/auth/login', 'POST', { email, password }); await check(true); router.replace('/dashboard'); }
       if (mode === 'register') { await api('/auth/register', 'POST', { email, password, displayName: String(form.get('displayName') ?? '').trim() }); setMessage('If registration is available, a verification link has been sent. Check your inbox, then sign in.'); }
       if (mode === 'forgot') { await api('/auth/forgot-password', 'POST', { email }); setMessage('If the address is eligible, a reset link has been sent.'); }
       if (mode === 'verify') { await api('/auth/verify-email', 'POST', { token: token || String(form.get('token') ?? ''), password }); setToken(''); setMessage('Email verified. You can now sign in.'); }
-      if (mode === 'reset') { await api('/auth/reset-password', 'POST', { token: token || String(form.get('token') ?? ''), password }); setToken(''); setMessage('Password updated. Sign in again with your new password.'); }
+      if (mode === 'reset') { await api('/auth/reset-password', 'POST', { token: token || String(form.get('token') ?? ''), password }); setToken(''); signedOut(); setMessage('Password updated. Sign in again with your new password.'); }
     } catch (e) { setError(errorMessage(e, mode === 'login' ? 'Sign-in failed. Check your credentials and verify your email first.' : mode === 'verify' || mode === 'reset' ? 'The link may be invalid or expired. Request a new one.' : 'Check your details and try again.')); }
     finally { setBusy(false); }
   }

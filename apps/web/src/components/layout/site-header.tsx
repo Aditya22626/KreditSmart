@@ -3,62 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X, ArrowUpRight, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { publicLinks } from "@/config/navigation";
-import { api, ApiError, type Account } from "@/lib/auth-api";
+import { useAuth } from "@/components/auth/auth-provider";
 import { cn } from "@/lib/utils";
-
-type SessionState =
-  | { status: "checking" }
-  | { status: "guest" }
-  | { status: "authenticated"; account: Account }
-  | { status: "unavailable" };
 
 export function SiteHeader() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  const [session, setSession] = useState<SessionState>({ status: "checking" });
-  const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    let generation = 0;
-
-    async function checkSession() {
-      const request = ++generation;
-      try {
-        const account = await api<Account>("/users/me", "GET", undefined, true);
-        if (active && request === generation) {
-          setSession({ status: "authenticated", account });
-        }
-      } catch (error) {
-        if (active && request === generation) {
-          setSession({
-            status: error instanceof ApiError && error.status === 401
-              ? "guest"
-              : "unavailable",
-          });
-        }
-      }
-    }
-
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void checkSession();
-    };
-    void checkSession();
-    window.addEventListener("focus", onVisible);
-    window.addEventListener("pageshow", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      active = false;
-      window.removeEventListener("focus", onVisible);
-      window.removeEventListener("pageshow", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [path, retry]);
+  const { session, check } = useAuth();
 
   function accountActions(mobile = false) {
     const width = mobile ? "w-full" : undefined;
@@ -67,7 +23,7 @@ export function SiteHeader() {
       return <span role="status" className="block px-3 py-2 text-sm text-muted-foreground">Checking session…</span>;
     }
     if (session.status === "unavailable") {
-      return <Button variant="outline" className={width} onClick={() => setRetry(n => n + 1)}>Retry session check</Button>;
+      return <Button variant="outline" className={width} onClick={() => void check(true)}>Retry session check</Button>;
     }
     if (session.status === "authenticated") {
       return <>

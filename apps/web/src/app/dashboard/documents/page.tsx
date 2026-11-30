@@ -1,3 +1,4 @@
+export const instant = false;
 import type { Metadata } from "next";
 import { FileText } from "lucide-react";
 import { ModulePreview } from "@/components/module-preview";

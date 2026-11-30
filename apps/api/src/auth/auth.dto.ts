@@ -23,3 +23,10 @@ export class VerifyDto extends TokenDto {
 export class ResetDto extends TokenDto {
   @ApiProperty({ writeOnly: true, minLength: 12 }) @IsString() @Length(12, 128) password!: string;
 }
+
+export class ConfirmPasswordDto {
+  @ApiProperty({ writeOnly: true }) @IsString() @Length(1, 128) password!: string;
+}
+export class ChangePasswordDto extends ConfirmPasswordDto {
+  @ApiProperty({ writeOnly: true, minLength: 12 }) @IsString() @Length(12, 128) newPassword!: string;
+}

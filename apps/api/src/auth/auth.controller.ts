@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Post, Delete, Param, ParseUUIDPipe, Req, Res, UseGuards, HttpCode } from '@nestjs/common';
+import { Body, Controller, Get, Post, Delete, Param, ParseUUIDPipe, Req, Res, UseGuards, HttpCode, BadRequestException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { EmailDto, LoginDto, RegisterDto, ResetDto, VerifyDto } from './auth.dto';
+import { EmailDto, LoginDto, RegisterDto, ResetDto, VerifyDto, ConfirmPasswordDto, ChangePasswordDto } from './auth.dto';
 import { OriginGuard, SessionGuard, AdminGuard, type AuthRequest } from './auth.guards';
 import { ACCESS, REFRESH, readCookie, setSessionCookies, clearSessionCookies } from './auth.cookies';
 import { GoogleService } from './google.service';
@@ -19,7 +19,7 @@ export class AuthController {
   @Post('verify-email') @HttpCode(200) @Throttle(strict) verify(@Body() dto: VerifyDto) { return this.auth.consumeAction(dto.token, 'VERIFY_EMAIL', dto.password); }
   @Post('resend-verification') @HttpCode(202) @Throttle(strict) resend(@Body() dto: EmailDto) { return this.auth.requestAction(dto.email, 'VERIFY_EMAIL'); }
   @Post('forgot-password') @HttpCode(202) @Throttle(strict) forgot(@Body() dto: EmailDto) { return this.auth.requestAction(dto.email, 'RESET_PASSWORD'); }
-  @Post('reset-password') @HttpCode(200) @Throttle(strict) reset(@Body() dto: ResetDto) { return this.auth.consumeAction(dto.token, 'RESET_PASSWORD', dto.password); }
+  @Post('reset-password') @HttpCode(200) @Throttle(strict) async reset(@Body() dto: ResetDto, @Res({ passthrough: true }) res: Response) { const result = await this.auth.consumeAction(dto.token, 'RESET_PASSWORD', dto.password); clearSessionCookies(res); return result; }
   @Post('login') @HttpCode(200) @Throttle(strict)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const session = await this.auth.login(dto); setSessionCookies(res, session.access, session.refresh, session.expiresAt); return { authenticated: true };
@@ -37,6 +37,15 @@ export class AuthController {
   async revoke(@Req() req: AuthRequest, @Param('id', new ParseUUIDPipe()) id: string, @Res({ passthrough: true }) res: Response) {
     const result = await this.auth.revoke(req.principal, id); if (id === req.principal.sessionId) clearSessionCookies(res); return result;
   }
+  @Get('methods') @UseGuards(SessionGuard) methods(@Req() req: AuthRequest) { return this.auth.methods(req.principal); }
+  @Post('google/link') @HttpCode(200) @UseGuards(SessionGuard) @Throttle(strict)
+  linkGoogle(@Req() req: AuthRequest, @Body() dto: ConfirmPasswordDto, @Res({ passthrough: true }) res: Response) { return this.google.startLink(req.principal, dto.password, res); }
+  @Post('google/unlink') @HttpCode(200) @UseGuards(SessionGuard) @Throttle(strict)
+  async unlinkGoogle(@Req() req: AuthRequest, @Body() dto: ConfirmPasswordDto, @Res({ passthrough: true }) res: Response) { const result = await this.auth.unlinkGoogle(req.principal, dto.password); clearSessionCookies(res); return result; }
+  @Post('change-password') @HttpCode(200) @UseGuards(SessionGuard) @Throttle(strict)
+  async changePassword(@Req() req: AuthRequest, @Body() dto: ChangePasswordDto, @Res({ passthrough: true }) res: Response) { const result = await this.auth.changePassword(req.principal, dto.password, dto.newPassword); clearSessionCookies(res); return result; }
+  @Post('set-password') @HttpCode(202) @UseGuards(SessionGuard) @Throttle(strict)
+  async setPassword(@Req() req: AuthRequest) { const methods = await this.auth.methods(req.principal); if (methods.password || !methods.google) throw new BadRequestException(); const user = await this.auth.me(req.principal); return this.auth.requestAction(user.email, 'RESET_PASSWORD'); }
   @Get('google') @Throttle(strict) googleStart(@Res() res: Response) { this.google.start(res); }
   @Get('google/callback') @Throttle(strict) googleCallback(@Req() req: Request, @Res() res: Response) { return this.google.callback(req, res); }
 }
