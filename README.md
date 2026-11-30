@@ -30,3 +30,6 @@ This project is currently under active development.
 KreditSmart is an informational platform.
 It is not a lender or credit bureau.
 Loan eligibility estimates do not guarantee approval.
+
+
+docker start kreditsmart-mailpit -> to run mailpit
