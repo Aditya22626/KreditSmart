@@ -1,6 +1,8 @@
-import type { Metadata } from "next";
-import { PublicPage } from "@/components/layout/public-page";
-import { Card, CardContent } from "@/components/ui/card";
-export const metadata: Metadata = { title: "Learn" };
-const topics = [{title:"What is EMI?",description:"An equated monthly instalment is a regular repayment that typically includes both principal and interest."},{title:"Interest rate versus borrowing cost",description:"An interest rate is only one part of borrowing cost. Fees, tenure and other charges can affect the total amount you repay."},{title:"Secured versus unsecured loans",description:"Secured loans involve collateral. Unsecured loans do not require a specific asset as collateral, though approval depends on the lender."},{title:"Read your loan terms",description:"Check the repayment schedule, fees, late-payment conditions and any prepayment terms before agreeing to a loan."}];
-export default function Learn() { return <PublicPage eyebrow="Financial education" title="Borrowing basics" description="Short, plain-language explanations to help you understand common loan concepts."><div className="grid gap-4 md:grid-cols-2">{topics.map(t=><Card key={t.title}><CardContent className="p-6"><h2 className="font-semibold">{t.title}</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">{t.description}</p></CardContent></Card>)}</div></PublicPage>; }
+import { PublicPage } from '@/components/layout/public-page';
+import { ArticleDiscovery } from '@/components/public/discovery';
+import { publicMetadata } from '@/lib/public-seo';
+
+const title = "Financial education centre";
+const description = "Short, practical guides to borrowing costs, repayment, credit and financial safety.";
+export const metadata = publicMetadata(title, description, '/learn');
+export default function Page() {return <PublicPage eyebrow="The KreditSmart learning centre" title={title} description={description}><ArticleDiscovery/></PublicPage>;}

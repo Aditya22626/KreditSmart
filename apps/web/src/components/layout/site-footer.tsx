@@ -1,9 +1,4 @@
-import Link from "next/link";
-import { Brand } from "@/components/brand";
-import { publicLinks } from "@/config/navigation";
-export function SiteFooter() {
-  return <footer className="border-t bg-card"><div className="site-container py-10">
-    <div className="flex flex-col justify-between gap-8 md:flex-row"><div className="max-w-sm space-y-3"><Brand /><p className="text-sm leading-relaxed text-muted-foreground">Clearer borrowing decisions, built for India. KreditSmart is an informational platform, not a lender or credit bureau.</p></div><nav aria-label="Footer navigation" className="flex flex-wrap content-start gap-x-6 gap-y-3 text-sm font-medium">{publicLinks.map(l => <Link key={l.href} href={l.href} className="hover:underline">{l.label}</Link>)}<Link href="/dashboard" className="hover:underline">Dashboard</Link></nav></div>
-    <div className="mt-8 flex flex-wrap justify-between gap-2 border-t pt-5 text-xs text-muted-foreground"><span>© 2026 KreditSmart.</span><span>Development preview · No loan applications or financial data collected.</span></div>
-  </div></footer>;
-}
+import Link from 'next/link';
+import { Brand } from '@/components/brand';
+const groups = [{title:'Explore',links:[['Loan categories','/loans'],['Lender directory','/lenders'],['EMI preview','/calculators'],['Learning centre','/learn']]},{title:'KreditSmart',links:[['About us','/about'],['FAQ','/faq'],['Contact','/contact'],['Dashboard','/dashboard']]},{title:'Policies',links:[['Privacy draft','/privacy'],['Terms draft','/terms']]}];
+export function SiteFooter(){return <footer className="border-t border-white/10 bg-brand text-white"><div className="site-container py-10 sm:py-14"><div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr]"><div className="space-y-4"><Brand inverse/><p className="max-w-sm text-sm leading-relaxed text-mint">Independent loan research and financial education for India. Understand your options before you borrow.</p><p className="inline-block rounded-full border border-white/25 px-3 py-1.5 text-xs text-gold">Development release</p></div>{groups.map(g=><nav key={g.title} aria-label={`${g.title} footer navigation`}><h2 className="text-sm font-semibold text-gold">{g.title}</h2><ul className="mt-4 space-y-3">{g.links.map(([label,href])=><li key={href}><Link className="text-sm text-mint hover:text-white hover:underline" href={href}>{label}</Link></li>)}</ul></nav>)}</div><div className="mt-10 flex flex-wrap justify-between gap-3 border-t border-white/20 pt-5 text-xs leading-relaxed text-mint"><span>© 2026 KreditSmart.</span><span>Not a lender or credit bureau. No loan applications or guaranteed approvals.</span></div></div></footer>;}

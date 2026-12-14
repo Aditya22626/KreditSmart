@@ -1,5 +1,5 @@
 import { LayoutDashboard, Landmark, Calculator, Bookmark, Sparkles, UserRound, FileText } from "lucide-react";
-export const publicLinks = [{ href: "/loans", label: "Explore loans" }, { href: "/calculators", label: "Calculators" }, { href: "/learn", label: "Learn" }] as const;
+export const publicLinks = [{ href: "/loans", label: "Explore loans" }, { href: "/lenders", label: "Lenders" }, { href: "/calculators", label: "Calculators" }, { href: "/learn", label: "Learn" }] as const;
 export const workspaceLinks = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/loans", label: "Loan marketplace", icon: Landmark },
